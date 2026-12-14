@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeScan QR — Test Payload Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body class="bg-[#090d16] text-slate-100 min-h-screen flex items-center justify-center p-5 font-sans">
+  <div class="w-full max-w-md bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+    <div>
+      <h1 class="text-lg font-bold text-white">Test QR Payload Generator</h1>
+      <p class="text-xs text-slate-400 mt-0.5">Generate QR codes to scan or download for SafeScan QR testing</p>
+    </div>
+
+    <!-- Quick Presets -->
+    <div class="grid grid-cols-3 gap-2">
+      <button onclick="setPayload('https://example-cafe-menu.com/order')" class="py-2 px-2 rounded-xl bg-emerald-950/60 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-900/60">
+        Safe Cafe
+      </button>
+      <button onclick="setPayload('http://hdfc-kyc-update-verify.xyz/login')" class="py-2 px-2 rounded-xl bg-rose-950/60 border border-rose-500/30 text-[11px] font-semibold text-rose-300 hover:bg-rose-900/60">
+        Phishing KYC
+      </button>
+      <button onclick="setPayload('upi://pay?pa=ramesh.kumar99@okicici&pn=Ramesh%20Kumar&am=500')" class="py-2 px-2 rounded-xl bg-amber-950/60 border border-amber-500/30 text-[11px] font-semibold text-amber-300 hover:bg-amber-900/60">
+        UPI Spoof
+      </button>
+    </div>
+
+    <!-- Custom Input -->
+    <div class="space-y-2">
+      <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Custom URL or UPI String</label>
+      <div class="flex gap-2">
+        <input id="qr-input" type="text" value="http://hdfc-kyc-update-verify.xyz/login"
+          class="flex-1 bg-[#090d16] border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500" />
+        <button onclick="generateQR()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">
+          Generate
+        </button>
+      </div>
+    </div>
+
+    <!-- QR Output Box -->
+    <div class="bg-white p-5 rounded-2xl flex flex-col items-center justify-center">
+      <div id="qrcode"></div>
+    </div>
+
+    <div class="flex gap-2">
+      <button onclick="downloadQR()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white">
+        Download PNG (For Image Upload Test)
+      </button>
+      <a href="index.html" class="py-2.5 px-4 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-xs font-semibold text-emerald-300 flex items-center">
+        Open Scanner →
+      </a>
+    </div>
+  </div>
+
+  <script>
+    const qrContainer = document.getElementById("qrcode");
+    let qr = new QRCode(qrContainer, {
+      text: document.getElementById("qr-input").value,
+      width: 220,
+      height: 220,
+      colorDark: "#090d16",
+      colorLight: "#ffffff",
+      correctLevel: QRCode.CorrectLevel.H
+    });
+
+    function setPayload(val) {
+      document.getElementById("qr-input").value = val;
+      generateQR();
+    }
+
+    function generateQR() {
+      const text = document.getElementById("qr-input").value.trim();
+      if (!text) return;
+      qr.clear();
+      qr.makeCode(text);
+    }
+
+    function downloadQR() {
+      const img = qrContainer.querySelector("img") || qrContainer.querySelector("canvas");
+      if (!img) return;
+      const link = document.createElement("a");
+      link.download = "test-qr-payload.png";
+      link.href = img.src || img.toDataURL("image/png");
+      link.click();
+    }
+  </script>
+</body>
+</html>

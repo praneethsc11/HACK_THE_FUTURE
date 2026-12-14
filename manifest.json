@@ -1,0 +1,18 @@
+{
+  "name": "SafeScan QR — Sandbox QR & UPI Inspector",
+  "short_name": "SafeScan QR",
+  "description": "Cybersecurity QR code scanner that inspects links and UPI payment codes in an isolated virtual sandbox.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='%230f172a'/><path d='M256 72L112 136v104c0 96.5 61.4 186.7 144 216 82.6-29.3 144-119.5 144-216V136L256 72z' fill='none' stroke='%2310b981' stroke-width='28'/><rect x='196' y='196' width='44' height='44' rx='6' fill='%2310b981'/><rect x='272' y='196' width='44' height='44' rx='6' fill='%2310b981'/><rect x='196' y='272' width='44' height='44' rx='6' fill='%2310b981'/><path d='M272 272h44v44h-44z' fill='none' stroke='%2310b981' stroke-width='10'/></svg>",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

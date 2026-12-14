@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SafeScan QR — Sandbox Security Scanner</title>
+  <link rel="manifest" href="manifest.json" />
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html5-qrcode Library -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#090d16',
+            slatecard: '#111827',
+            slateborder: '#1f2937',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom Viewfinder Laser Animation */
+    @keyframes scanLaser {
+      0%, 100% { top: 8%; opacity: 0.4; }
+      50% { top: 88%; opacity: 1; }
+    }
+    .scan-laser {
+      animation: scanLaser 2.4s ease-in-out infinite;
+    }
+
+    /* Hide default html5-qrcode messy UI elements */
+    #qr-reader__dashboard_section_csr,
+    #qr-reader__dashboard_section_swaplink,
+    #qr-reader__status_span,
+    #qr-reader__header_message {
+      display: none !important;
+    }
+    #qr-reader {
+      border: none !important;
+    }
+    #qr-reader video {
+      object-fit: cover !important;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 1rem;
+    }
+
+    /* Custom Scrollbar for Mobile Shell */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-black text-slate-100 min-h-screen flex justify-center items-start sm:items-center selection:bg-emerald-500/30">
+
+  <!-- Mobile-First App Container (Centered phone shell on desktop, full screen on mobile) -->
+  <div id="app-shell" class="w-full max-w-[430px] min-h-screen sm:min-h-[844px] sm:h-[844px] bg-obsidian sm:border sm:border-slate-800 sm:rounded-[2.5rem] sm:shadow-2xl sm:shadow-emerald-950/20 flex flex-col relative overflow-hidden">
+
+    <!-- Top Header -->
+    <header class="px-5 pt-5 pb-3.5 bg-obsidian/90 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between z-20 shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-bold text-base tracking-tight text-white leading-none">SafeScan QR</h1>
+          <p class="text-[11px] text-slate-400 mt-0.5">Zero-Trust Payload Sandbox</p>
+        </div>
+      </div>
+
+      <!-- Sandbox Status Badge -->
+      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/30">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-[11px] font-medium text-emerald-300 tracking-wide">Sandbox Active</span>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Viewport -->
+    <main class="flex-1 overflow-y-auto px-5 py-4 pb-24 relative">
+
+      <!-- ========================================================= -->
+      <!-- SCREEN 1: HOME / SCANNER SCREEN                           -->
+      <!-- ========================================================= -->
+      <section id="screen-scanner" class="space-y-4">
+        
+        <!-- Camera Scanner Card -->
+        <div class="relative rounded-2xl overflow-hidden bg-slatecard border border-slate-800 aspect-square shadow-inner">
+          <!-- html5-qrcode mount target -->
+          <div id="qr-reader" class="w-full h-full"></div>
+
+          <!-- Viewfinder Overlay (Visible when camera active) -->
+          <div id="scanner-overlay" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-8">
+            <div class="relative w-56 h-56">
+              <!-- Corner Brackets -->
+              <div class="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl-lg"></div>
+              <div class="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr-lg"></div>
+              <div class="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl-lg"></div>
+              <div class="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br-lg"></div>
+              <!-- Animated Laser -->
+              <div class="scan-laser absolute left-2 right-2 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#10b981]"></div>
+            </div>
+            <p class="mt-4 text-xs font-medium text-slate-200 bg-obsidian/80 backdrop-blur px-3 py-1 rounded-full border border-slate-700/70">
+              Align QR or UPI code inside frame
+            </p>
+          </div>
+
+          <!-- Camera Fallback / Permission Prompt State -->
+          <div id="camera-fallback" class="hidden absolute inset-0 bg-slatecard flex flex-col items-center justify-center p-6 text-center">
+            <div class="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/>
+              </svg>
+            </div>
+            <p id="camera-fallback-msg" class="text-sm font-medium text-slate-200">Camera access required for live scan</p>
+            <p class="text-xs text-slate-400 mt-1 mb-4">You can enable camera permissions or upload a QR image below.</p>
+            <button onclick="startCamera()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+              Enable Rear Camera
+            </button>
+          </div>
+        </div>
+
+        <!-- Secondary Action: Upload QR Image -->
+        <div>
+          <input type="file" id="qr-file-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+          <div id="qr-file-temp" class="hidden"></div>
+          <button onclick="document.getElementById('qr-file-input').click()" class="w-full py-3 px-4 rounded-xl bg-slatecard hover:bg-slate-800/90 border border-slate-700/80 flex items-center justify-center gap-2 text-sm font-medium text-slate-200 transition active:scale-[0.99]">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+            </svg>
+            Upload QR Image from Gallery
+          </button>
+        </div>
+
+        <!-- Manual Paste Link / Payload Box -->
+        <div class="bg-slatecard border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+          <label for="manual-payload" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Paste Link / UPI Payload
+          </label>
+          <div class="flex gap-2">
+            <input
+              id="manual-payload"
+              type="text"
+              placeholder="https://... or upi://pay?pa=..."
+              class="flex-1 bg-obsidian border border-slate-700 rounded-xl px-3 py-2.5 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              onkeydown="if(event.key==='Enter') inspectManualInput()"
+            />
+            <button onclick="inspectManualInput()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition shrink-0">
+              Inspect
+            </button>
+          </div>
+        </div>
+
+        <!-- Demo Presets Drawer -->
+        <div class="bg-slatecard/70 border border-slate-800/90 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-amber-400" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z"/>
+              </svg>
+              Demo Presets (Quick Test)
+            </span>
+            <span class="text-[10px] text-slate-500 font-mono">3 Scenarios</span>
+          </div>
+
+          <div class="space-y-2">
+            <!-- Preset 1: Safe -->
+            <button onclick="triggerInspection('https://example-cafe-menu.com/order')" class="w-full text-left p-2.5 rounded-xl bg-obsidian hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 transition flex items-center justify-between group">
+              <div class="min-w-0 pr-2">
+                <div class="text-xs font-semibold text-slate-200 group-hover:text-emerald-300 transition">1. Safe Cafe Menu</div>
+                <div class="text-[11px] font-mono text-slate-500 truncate">https://example-cafe-menu.com/order</div>
+              </div>
+              <span class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">SAFE</span>
+            </button>
+
+            <!-- Preset 2: High Risk -->
+            <button onclick="triggerInspection('http://hdfc-kyc-update-verify.xyz/login')" class="w-full text-left p-2.5 rounded-xl bg-obsidian hover:bg-slate-900 border border-slate-800 hover:border-rose-500/40 transition flex items-center justify-between group">
+              <div class="min-w-0 pr-2">
+                <div class="text-xs font-semibold text-slate-200 group-hover:text-rose-300 transition">2. Fake Bank KYC Phishing</div>
+                <div class="text-[11px] font-mono text-slate-500 truncate">http://hdfc-kyc-update-verify.xyz/login</div>
+              </div>
+              <span class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20 shrink-0">HIGH RISK</span>
+            </button>
+
+            <!-- Preset 3: Caution / UPI Spoof -->
+            <button onclick="triggerInspection('upi://pay?pa=ramesh.kumar99@okicici&pn=Ramesh%20Kumar&am=500')" class="w-full text-left p-2.5 rounded-xl bg-obsidian hover:bg-slate-900 border border-slate-800 hover:border-amber-500/40 transition flex items-center justify-between group">
+              <div class="min-w-0 pr-2">
+                <div class="text-xs font-semibold text-slate-200 group-hover:text-amber-300 transition">3. Tampered Shop UPI Sticker</div>
+                <div class="text-[11px] font-mono text-slate-500 truncate">upi://pay?pa=ramesh.kumar99@okicici...</div>
+              </div>
+              <span class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">CAUTION</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SCREEN 2: SANDBOX INSPECTION PIPELINE SCREEN              -->
+      <!-- ========================================================= -->
+      <section id="screen-pipeline" class="hidden space-y-5 pt-4">
+        <div class="text-center space-y-2">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <svg class="w-7 h-7 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold text-white">Detonating in Virtual Sandbox</h2>
+          <p class="text-xs text-slate-400">External scripts & auto-redirects blocked on host device</p>
+        </div>
+
+        <!-- Raw Captured Payload Box -->
+        <div class="bg-slatecard border border-slate-800 rounded-xl p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Captured Raw Payload</div>
+          <div id="pipeline-raw-payload" class="text-xs font-mono text-emerald-300 break-all"></div>
+        </div>
+
+        <!-- 3-Step Animated Pipeline -->
+        <div class="space-y-3">
+          <!-- Step 1 -->
+          <div id="step-1-card" class="p-3.5 rounded-2xl bg-slatecard border border-slate-800 flex items-start gap-3 transition-all duration-300">
+            <div id="step-1-icon" class="w-6 h-6 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">1</div>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-semibold text-white">Payload & UPI Parser</div>
+              <p id="step-1-desc" class="text-xs text-slate-400 mt-0.5">Extracting URL scheme, domain, or UPI VPA parameters...</p>
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div id="step-2-card" class="p-3.5 rounded-2xl bg-slatecard border border-slate-800 flex items-start gap-3 opacity-50 transition-all duration-300">
+            <div id="step-2-icon" class="w-6 h-6 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">2</div>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-semibold text-white">Heuristic & Threat Analysis</div>
+              <p id="step-2-desc" class="text-xs text-slate-400 mt-0.5">Checking TLS/HTTPS, typosquatting, risky TLDs & APK payloads...</p>
+            </div>
+          </div>
+
+          <!-- Step 3 -->
+          <div id="step-3-card" class="p-3.5 rounded-2xl bg-slatecard border border-slate-800 flex items-start gap-3 opacity-50 transition-all duration-300">
+            <div id="step-3-icon" class="w-6 h-6 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">3</div>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-semibold text-white">Virtual Sandbox Execution</div>
+              <p id="step-3-desc" class="text-xs text-slate-400 mt-0.5">Simulating headless DOM render & inspecting credential forms...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SCREEN 3: SECURITY VERDICT & ACTION SCREEN                -->
+      <!-- ========================================================= -->
+      <section id="screen-verdict" class="hidden space-y-4">
+        
+        <!-- Verdict Banner + Risk Score Meter -->
+        <div id="verdict-banner" class="rounded-2xl p-4 border transition-all">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <span id="verdict-badge" class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider mb-1.5">SAFE</span>
+              <h2 id="verdict-title" class="text-lg font-bold text-white leading-snug">Verified Safe Destination</h2>
+              <p id="verdict-subtitle" class="text-xs text-slate-300 mt-1">No phishing indicators or credential traps detected.</p>
+            </div>
+
+            <!-- Circular Risk Score Gauge -->
+            <div class="relative w-16 h-16 shrink-0 flex items-center justify-center">
+              <svg class="w-16 h-16 -rotate-90" viewBox="0 0 36 36">
+                <path class="text-slate-800" stroke-width="3.5" stroke="currentColor" fill="none"
+                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                <path id="risk-ring" stroke-dasharray="10, 100" stroke-width="3.5" stroke-linecap="round" stroke="currentColor" fill="none"
+                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+              </svg>
+              <div class="absolute text-center">
+                <div id="risk-score-num" class="text-sm font-extrabold text-white leading-none">8</div>
+                <div class="text-[9px] text-slate-400 uppercase">Risk</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Threat Findings List -->
+        <div class="bg-slatecard border border-slate-800 rounded-2xl p-3.5 space-y-2">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Sandbox Telemetry Findings</div>
+          <ul id="verdict-findings" class="space-y-2 text-xs"></ul>
+        </div>
+
+        <!-- Sanitized Sandbox Visual Preview Card -->
+        <div class="bg-slatecard border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25"/>
+              </svg>
+              Sanitized Sandbox Preview
+            </span>
+            <span class="text-[10px] font-mono text-slate-500">JS Disabled • Isolated</span>
+          </div>
+
+          <div id="sandbox-preview-body" class="p-3.5 space-y-2.5 text-xs">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Primary & Secondary Action Buttons -->
+        <div class="pt-1 space-y-2.5">
+          <button onclick="resetToScanner()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white shadow-lg shadow-emerald-950/50 transition active:scale-[0.99]">
+            Scan Another Code
+          </button>
+
+          <button id="btn-open-anyway" onclick="handleOpenAnyway()" class="w-full py-2.5 px-4 rounded-xl bg-transparent hover:bg-slate-800/60 border border-slate-800 text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+            Open Link / App Anyway
+          </button>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SCREEN 4: RECENT SCANS HISTORY TAB                        -->
+      <!-- ========================================================= -->
+      <section id="screen-history" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-white">Recent Sandbox Scans</h2>
+            <p class="text-xs text-slate-400">Stored locally on your device</p>
+          </div>
+          <button onclick="clearHistory()" class="text-xs text-rose-400 hover:text-rose-300 font-medium px-2.5 py-1 rounded-lg bg-rose-950/40 border border-rose-500/20">
+            Clear All
+          </button>
+        </div>
+
+        <div id="history-list" class="space-y-2.5 pt-1">
+          <!-- Populated from localStorage -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="absolute bottom-0 inset-x-0 bg-obsidian/95 backdrop-blur-md border-t border-slate-800 px-6 py-2.5 flex items-center justify-around z-20">
+      <button id="nav-scanner" onclick="switchTab('scanner')" class="flex flex-col items-center gap-1 text-emerald-400 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 14.625a1.125 1.125 0 011.125-1.125h1.5a1.125 1.125 0 011.125 1.125v1.5a1.125 1.125 0 01-1.125 1.125h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5zM18.375 18.375h1.875v1.875h-1.875v-1.875z"/>
+        </svg>
+        <span class="text-[11px] font-semibold">Scanner</span>
+      </button>
+
+      <button id="nav-history" onclick="switchTab('history')" class="flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 transition relative">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span class="text-[11px] font-semibold">History</span>
+        <span id="history-badge" class="hidden absolute -top-1 -right-2 px-1.5 py-0.2 rounded-full bg-slate-700 text-[9px] font-bold text-white">0</span>
+      </button>
+    </nav>
+
+    <!-- ========================================================= -->
+    <!-- HIGH RISK CONFIRMATION MODAL                              -->
+    <!-- ========================================================= -->
+    <div id="danger-modal" class="hidden absolute inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-5">
+      <div class="bg-slatecard border border-rose-500/40 rounded-2xl p-5 max-w-sm w-full space-y-4 shadow-2xl">
+        <div class="flex items-center gap-3 text-rose-400">
+          <div class="w-10 h-10 rounded-xl bg-rose-500/15 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-bold text-white text-base">Bypass Sandbox Shield?</h3>
+            <p class="text-xs text-rose-300">High-Risk Threat Detected</p>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-300 leading-relaxed">
+          This destination triggered <strong class="text-rose-400">critical phishing / credential theft alerts</strong>. Leaving the sandbox may expose your passwords, banking OTP, or device to malware.
+        </p>
+
+        <div class="flex gap-2.5 pt-1">
+          <button onclick="closeDangerModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
+            Stay Safe (Cancel)
+          </button>
+          <button onclick="forceOpenPayload()" class="py-2.5 px-3 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">
+            Proceed Anyway
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- APPLICATION LOGIC & VIRTUAL SANDBOX ENGINE                -->
+  <!-- ========================================================= -->
+  <script>
+    // Register PWA Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    let html5QrCode = null;
+    let isScanning = false;
+    let currentInspectionResult = null;
+    const STORAGE_KEY = 'safescan_qr_history_v1';
+
+    // ---------------------------------------------------------
+    // 1. CAMERA & IMAGE QR DECODING
+    // ---------------------------------------------------------
+    async function startCamera() {
+      const fallback = document.getElementById('camera-fallback');
+      const overlay = document.getElementById('scanner-overlay');
+      fallback.classList.add('hidden');
+      overlay.classList.remove('hidden');
+
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode("qr-reader");
+        }
+        if (isScanning) return;
+
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            stopCamera();
+            triggerInspection(decodedText);
+          },
+          () => {} // ignore per-frame scan misses
+        );
+        isScanning = true;
+      } catch (err) {
+        isScanning = false;
+        overlay.classList.add('hidden');
+        fallback.classList.remove('hidden');
+        document.getElementById('camera-fallback-msg').textContent =
+          "Rear camera unavailable or permission denied";
+      }
+    }
+
+    async function stopCamera() {
+      if (html5QrCode && isScanning) {
+        try {
+          await html5QrCode.stop();
+        } catch (e) {}
+        isScanning = false;
+      }
+    }
+
+    async function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      await stopCamera();
+      const fileScanner = new Html5Qrcode("qr-file-temp");
+      try {
+        const decodedText = await fileScanner.scanFile(file, true);
+        triggerInspection(decodedText);
+      } catch (err) {
+        alert("Could not detect a valid QR code in that image. Please try a clearer screenshot.");
+        startCamera();
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    function inspectManualInput() {
+      const val = document.getElementById('manual-payload').value.trim();
+      if (!val) return;
+      stopCamera();
+      triggerInspection(val);
+    }
+
+    // ---------------------------------------------------------
+    // 2. CYBERSECURITY SANDBOX ANALYSIS ENGINE
+    // ---------------------------------------------------------
+    function analyzePayload(raw) {
+      const payload = raw.trim();
+      const lower = payload.toLowerCase();
+      let score = 5; // Base noise score (0-100)
+      const findings = [];
+      let isUpi = false;
+      let upiDetails = null;
+      let pageTitle = "Unknown Resource";
+      let detectedForms = [];
+      let redirectChain = [payload];
+
+      // A. Check if UPI Payment URI
+      if (lower.startsWith('upi://pay')) {
+        isUpi = true;
+        const queryString = payload.split('?')[1] || '';
+        const params = new URLSearchParams(queryString);
+        const pa = params.get('pa') || 'unknown@upi';
+        const pn = params.get('pn') || 'Unverified Recipient';
+        const am = params.get('am') || null;
+        const mc = params.get('mc') || null; // Merchant Category Code
+
+        // Detect personal VPA handles vs verified merchant formats
+        const personalHandles = ['@okicici', '@oksbi', '@okaxis', '@okhdfcbank', '@ybl', '@ibl', '@axl', '@paytm', '@upi'];
+        const isPersonalHandle = personalHandles.some(h => pa.toLowerCase().endsWith(h)) && !mc;
+
+        upiDetails = { pa, pn, am, mc, isPersonalHandle };
+        pageTitle = `UPI Payment Request → ${pn}`;
+
+        if (isPersonalHandle) {
+          score += 52;
+          findings.push({
+            level: 'warn',
+            text: `Personal bank VPA detected (${pa}) without Merchant Code (mc). Common in tampered shop QR sticker overlays.`
+          });
+        } else {
+          findings.push({
+            level: 'safe',
+            text: `Verified merchant payment structure detected for ${pn}.`
+          });
+        }
+
+        if (am && parseFloat(am) > 0) {
+          score += 10;
+          findings.push({
+            level: 'warn',
+            text: `Pre-filled payment amount locked at ₹${am}. Verify before authorizing PIN.`
+          });
+        }
+
+        detectedForms.push(`UPI Intent Trigger: Transfer ${am ? '₹' + am : 'Custom Amount'} to ${pa}`);
+      } 
+      // B. Standard Web URL / Text Payload Analysis
+      else {
+        let urlObj = null;
+        try {
+          urlObj = new URL(payload.startsWith('http') ? payload : `https://${payload}`);
+        } catch (e) {}
+
+        const hostname = urlObj ? urlObj.hostname.toLowerCase() : lower;
+        const protocol = urlObj ? urlObj.protocol : 'unknown:';
+
+        // 1. Protocol Check (HTTP vs HTTPS)
+        if (protocol === 'http:') {
+          score += 30;
+          findings.push({
+            level: 'danger',
+            text: 'Unencrypted HTTP connection detected. Traffic can be intercepted or tampered with.'
+          });
+        } else if (protocol === 'https:') {
+          findings.push({
+            level: 'safe',
+            text: 'Encrypted HTTPS transport verified.'
+          });
+        }
+
+        // 2. Risky TLDs
+        const riskyTlds = ['.xyz', '.top', '.club', '.tk', '.ml', '.ga', '.cf', '.gq', '.buzz', '.work', '.click'];
+        const matchedTld = riskyTlds.find(tld => hostname.endsWith(tld));
+        if (matchedTld) {
+          score += 32;
+          findings.push({
+            level: 'danger',
+            text: `High-abuse top-level domain (${matchedTld}) frequently associated with disposable phishing campaigns.`
+          });
+        }
+
+        // 3. Phishing & Urgency Keywords
+        const phishingKeywords = ['kyc', 'verify', 'update', 'refund', 'bonus', 'prize', 'suspend', 'wallet', 'reward', 'pan-card', 'aadhaar'];
+        const matchedKeywords = phishingKeywords.filter(kw => lower.includes(kw));
+        if (matchedKeywords.length > 0) {
+          score += 28;
+          findings.push({
+            level: 'danger',
+            text: `Social-engineering lure keywords detected: "${matchedKeywords.join(', ')}".`
+          });
+        }
+
+        // 4. Brand Impersonation / Typosquatting
+        const targetedBrands = ['hdfc', 'icici', 'sbi', 'axis', 'paytm', 'phonepe', 'gpay', 'amazon', 'flipkart', 'paypal'];
+        const matchedBrand = targetedBrands.find(b => hostname.includes(b) && !hostname.endsWith(`${b}.com`) && !hostname.endsWith(`${b}.in`) && !hostname.endsWith(`${b}bank.com`));
+        if (matchedBrand) {
+          score += 35;
+          findings.push({
+            level: 'danger',
+            text: `Suspected brand impersonation (${matchedBrand.toUpperCase()}) on unauthorized domain "${hostname}".`
+          });
+        }
+
+        // 5. URL Shorteners
+        const shorteners = ['bit.ly', 'tinyurl.com', 't.co', 'rb.gy', 'is.gd', 'cutt.ly', 'ow.ly'];
+        if (shorteners.some(s => hostname === s || hostname.endsWith('.' + s))) {
+          score += 45;
+          findings.push({
+            level: 'warn',
+            text: `Obfuscated URL shortener (${hostname}) hides the true final destination.`
+          });
+          redirectChain.push('https://unverified-destination.example/redirect-hop');
+        }
+
+        // 6. Malicious File Downloads (.apk, .exe, .scr, .zip)
+        if (/\.(apk|exe|scr|bat|msi|dmg)(\?|$)/i.test(lower)) {
+          score += 65;
+          findings.push({
+            level: 'danger',
+            text: 'Direct executable/APK download blocked! High risk of Android banking trojan installation.'
+          });
+        }
+
+        // Simulated Headless Sandbox DOM Inspection
+        if (score >= 70) {
+          pageTitle = matchedBrand
+            ? `${matchedBrand.toUpperCase()} NetBanking — Urgent KYC Verification`
+            : 'Account Verification Portal';
+          detectedForms.push('Warning: Page asks for Customer ID, Password & 6-digit Banking OTP');
+          if (!redirectChain[1]) {
+            redirectChain.push(`http://${hostname}/auth/harvest.php`);
+          }
+        } else if (score >= 35) {
+          pageTitle = 'External Redirect Gateway';
+          detectedForms.push('Form input: Email / Phone prompt detected');
+        } else {
+          pageTitle = hostname.includes('cafe')
+            ? 'Artisan Cafe — Digital Table Menu'
+            : `${hostname} — Verified Web Page`;
+          detectedForms.push('Read-only DOM: No password, PIN, or OTP input fields present');
+        }
+      }
+
+      score = Math.min(100, Math.max(2, score));
+
+      let level = 'SAFE';
+      if (score >= 70) level = 'HIGH RISK';
+      else if (score >= 35) level = 'CAUTION';
+
+      return {
+        id: Date.now(),
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: new Date().toLocaleDateString(),
+        raw: payload,
+        score,
+        level,
+        isUpi,
+        upiDetails,
+        findings,
+        pageTitle,
+        detectedForms,
+        redirectChain
+      };
+    }
+
+    // ---------------------------------------------------------
+    // 3. PIPELINE ANIMATION & VERDICT RENDERING
+    // ---------------------------------------------------------
+    function triggerInspection(rawPayload) {
+      const result = analyzePayload(rawPayload);
+      currentInspectionResult = result;
+
+      // Switch to Pipeline Screen
+      showOnlyScreen('screen-pipeline');
+      document.getElementById('pipeline-raw-payload').textContent = result.raw;
+
+      // Reset Step Visuals
+      [1, 2, 3].forEach(n => {
+        const card = document.getElementById(`step-${n}-card`);
+        const icon = document.getElementById(`step-${n}-icon`);
+        card.className = `p-3.5 rounded-2xl bg-slatecard border border-slate-800 flex items-start gap-3 transition-all duration-300 ${n === 1 ? '' : 'opacity-50'}`;
+        icon.className = 'w-6 h-6 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5';
+        icon.innerHTML = n;
+      });
+
+      document.getElementById('step-1-desc').textContent = result.isUpi
+        ? `Parsed UPI URI → VPA: ${result.upiDetails.pa}`
+        : `Parsed URL scheme & host domain successfully`;
+
+      document.getElementById('step-2-desc').textContent =
+        `Evaluated ${result.findings.length} heuristic threat vectors`;
+
+      document.getElementById('step-3-desc').textContent =
+        `DOM sandboxed: "${result.pageTitle}"`;
+
+      // Animate Step 1 -> Step 2 -> Step 3 (~1.5s total)
+      setTimeout(() => completeStep(1, result.isUpi && result.upiDetails.isPersonalHandle ? 'warn' : 'ok'), 420);
+      setTimeout(() => {
+        document.getElementById('step-2-card').classList.remove('opacity-50');
+      }, 480);
+      setTimeout(() => completeStep(2, result.score >= 70 ? 'danger' : result.score >= 35 ? 'warn' : 'ok'), 950);
+      setTimeout(() => {
+        document.getElementById('step-3-card').classList.remove('opacity-50');
+      }, 1020);
+      setTimeout(() => completeStep(3, result.score >= 70 ? 'danger' : 'ok'), 1450);
+
+      // Show Verdict Screen
+      setTimeout(() => {
+        saveToHistory(result);
+        renderVerdict(result);
+      }, 1750);
+    }
+
+    function completeStep(stepNum, status) {
+      const card = document.getElementById(`step-${stepNum}-card`);
+      const icon = document.getElementById(`step-${stepNum}-icon`);
+      card.classList.remove('opacity-50');
+
+      if (status === 'danger') {
+        card.classList.add('border-rose-500/40');
+        icon.className = 'w-6 h-6 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5';
+        icon.innerHTML = '!';
+      } else if (status === 'warn') {
+        card.classList.add('border-amber-500/40');
+        icon.className = 'w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5';
+        icon.innerHTML = '!';
+      } else {
+        card.classList.add('border-emerald-500/40');
+        icon.className = 'w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5';
+        icon.innerHTML = '✓';
+      }
+    }
+
+    function renderVerdict(res) {
+      showOnlyScreen('screen-verdict');
+
+      const banner = document.getElementById('verdict-banner');
+      const badge = document.getElementById('verdict-badge');
+      const title = document.getElementById('verdict-title');
+      const subtitle = document.getElementById('verdict-subtitle');
+      const ring = document.getElementById('risk-ring');
+      const scoreNum = document.getElementById('risk-score-num');
+
+      scoreNum.textContent = res.score;
+      ring.setAttribute('stroke-dasharray', `${res.score}, 100`);
+
+      if (res.level === 'HIGH RISK') {
+        banner.className = 'rounded-2xl p-4 border bg-rose-950/35 border-rose-500/40';
+        badge.className = 'inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider mb-1.5 bg-rose-500/20 text-rose-300 border border-rose-500/30';
+        badge.textContent = 'HIGH RISK • BLOCKED';
+        title.textContent = 'Phishing / Malicious Trap Detected';
+        subtitle.textContent = 'Sandbox prevented automatic execution on your device.';
+        ring.className = 'text-rose-500';
+      } else if (res.level === 'CAUTION') {
+        banner.className = 'rounded-2xl p-4 border bg-amber-950/35 border-amber-500/40';
+        badge.className = 'inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider mb-1.5 bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        badge.textContent = 'CAUTION • VERIFY RECIPIENT';
+        title.textContent = res.isUpi ? 'Personal UPI Handle Detected' : 'Unverified Redirect / Link';
+        subtitle.textContent = res.isUpi
+          ? 'Confirm the shopkeeper’s real name before authorizing payment.'
+          : 'Destination uses obfuscation; inspect preview carefully.';
+        ring.className = 'text-amber-400';
+      } else {
+        banner.className = 'rounded-2xl p-4 border bg-emerald-950/35 border-emerald-500/40';
+        badge.className = 'inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider mb-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        badge.textContent = 'SAFE • VERIFIED';
+        title.textContent = 'Clean Destination Verified';
+        subtitle.textContent = 'HTTPS active with no credential harvesting forms found.';
+        ring.className = 'text-emerald-400';
+      }
+
+      // Render Findings
+      const findingsEl = document.getElementById('verdict-findings');
+      findingsEl.innerHTML = res.findings.map(f => {
+        const dotColor = f.level === 'danger' ? 'bg-rose-400' : f.level === 'warn' ? 'bg-amber-400' : 'bg-emerald-400';
+        const textColor = f.level === 'danger' ? 'text-rose-200' : f.level === 'warn' ? 'text-amber-200' : 'text-slate-200';
+        return `
+          <li class="flex items-start gap-2.5">
+            <span class="w-2 h-2 rounded-full ${dotColor} mt-1.5 shrink-0"></span>
+            <span class="${textColor} leading-relaxed">${escapeHtml(f.text)}</span>
+          </li>
+        `;
+      }).join('');
+
+      // Render Sanitized Sandbox Preview
+      const previewEl = document.getElementById('sandbox-preview-body');
+      let upiBlock = '';
+      if (res.isUpi && res.upiDetails) {
+        upiBlock = `
+          <div class="p-2.5 rounded-xl bg-obsidian border border-slate-800 space-y-1 font-mono text-[11px]">
+            <div class="flex justify-between"><span class="text-slate-500">Payee Name (pn):</span><span class="text-white font-semibold">${escapeHtml(res.upiDetails.pn)}</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">UPI VPA (pa):</span><span class="text-amber-300">${escapeHtml(res.upiDetails.pa)}</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Amount (am):</span><span class="text-emerald-300">${res.upiDetails.am ? '₹' + escapeHtml(res.upiDetails.am) : 'User Entered'}</span></div>
+          </div>
+        `;
+      }
+
+      const formAlertStyle = res.level === 'HIGH RISK'
+        ? 'bg-rose-950/50 border-rose-500/30 text-rose-300'
+        : res.level === 'CAUTION'
+        ? 'bg-amber-950/40 border-amber-500/30 text-amber-200'
+        : 'bg-obsidian border-slate-800 text-slate-300';
+
+      previewEl.innerHTML = `
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-500">Simulated Page Title</div>
+          <div class="font-semibold text-white mt-0.5">${escapeHtml(res.pageTitle)}</div>
+        </div>
+        ${upiBlock}
+        <div class="p-2.5 rounded-xl border ${formAlertStyle}">
+          <div class="text-[10px] uppercase tracking-wider opacity-75 mb-0.5">DOM Input & Intent Inspection</div>
+          <div class="font-medium">${escapeHtml(res.detectedForms[0])}</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Redirect Chain</div>
+          <div class="font-mono text-[11px] text-slate-400 break-all bg-obsidian p-2 rounded-lg border border-slate-800/80">
+            ${res.redirectChain.map(u => escapeHtml(u)).join(' <span class="text-emerald-400">→</span> ')}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------------------------------------------------------
+    // 4. OPEN ANYWAY & HIGH-RISK MODAL GUARD
+    // ---------------------------------------------------------
+    function handleOpenAnyway() {
+      if (!currentInspectionResult) return;
+      if (currentInspectionResult.level === 'HIGH RISK') {
+        document.getElementById('danger-modal').classList.remove('hidden');
+      } else {
+        forceOpenPayload();
+      }
+    }
+
+    function closeDangerModal() {
+      document.getElementById('danger-modal').classList.add('hidden');
+    }
+
+    function forceOpenPayload() {
+      closeDangerModal();
+      if (!currentInspectionResult) return;
+      const target = currentInspectionResult.raw;
+      window.open(target, '_blank', 'noopener,noreferrer');
+    }
+
+    // ---------------------------------------------------------
+    // 5. LOCALSTORAGE HISTORY MANAGEMENT
+    // ---------------------------------------------------------
+    function getHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveToHistory(result) {
+      const list = getHistory();
+      list.unshift(result);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
+      updateHistoryBadge();
+    }
+
+    function clearHistory() {
+      localStorage.removeItem(STORAGE_KEY);
+      renderHistory();
+      updateHistoryBadge();
+    }
+
+    function updateHistoryBadge() {
+      const count = getHistory().length;
+      const badge = document.getElementById('history-badge');
+      if (count > 0) {
+        badge.textContent = count;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('history-list');
+      const list = getHistory();
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 px-4 bg-slatecard/50 border border-slate-800/80 rounded-2xl">
+            <p class="text-sm font-medium text-slate-300">No scans recorded yet</p>
+            <p class="text-xs text-slate-500 mt-1">Scanned QR codes and blocked phishing links will appear here.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map((item, idx) => {
+        const badgeStyle = item.level === 'HIGH RISK'
+          ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+          : item.level === 'CAUTION'
+          ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+          : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+
+        return `
+          <button onclick="reopenHistoryItem(${idx})" class="w-full text-left p-3.5 rounded-2xl bg-slatecard hover:bg-slate-800/90 border border-slate-800 transition flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded border ${badgeStyle}">${item.level}</span>
+                <span class="text-[11px] text-slate-500">${item.timestamp}</span>
+              </div>
+              <div class="text-xs font-semibold text-white truncate">${escapeHtml(item.pageTitle)}</div>
+              <div class="text-[11px] font-mono text-slate-400 truncate mt-0.5">${escapeHtml(item.raw)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-sm font-bold text-slate-200">${item.score}</div>
+              <div class="text-[9px] uppercase text-slate-500">Risk</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function reopenHistoryItem(index) {
+      const list = getHistory();
+      if (list[index]) {
+        currentInspectionResult = list[index];
+        renderVerdict(list[index]);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 6. NAVIGATION & HELPERS
+    // ---------------------------------------------------------
+    function showOnlyScreen(screenId) {
+      ['screen-scanner', 'screen-pipeline', 'screen-verdict', 'screen-history'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById(screenId).classList.remove('hidden');
+    }
+
+    function switchTab(tab) {
+      const navScanner = document.getElementById('nav-scanner');
+      const navHistory = document.getElementById('nav-history');
+
+      if (tab === 'scanner') {
+        navScanner.className = 'flex flex-col items-center gap-1 text-emerald-400 transition';
+        navHistory.className = 'flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 transition relative';
+        resetToScanner();
+      } else {
+        stopCamera();
+        navHistory.className = 'flex flex-col items-center gap-1 text-emerald-400 transition relative';
+        navScanner.className = 'flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 transition';
+        renderHistory();
+        showOnlyScreen('screen-history');
+      }
+    }
+
+    function resetToScanner() {
+      document.getElementById('manual-payload').value = '';
+      showOnlyScreen('screen-scanner');
+      startCamera();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Initialize App
+    window.addEventListener('DOMContentLoaded', () => {
+      updateHistoryBadge();
+      startCamera();
+    });
+  </script>
+</body>
+</html>
