@@ -43,23 +43,22 @@
       animation: scanLaser 2.4s ease-in-out infinite;
     }
 
-    /* Completely strip html5-qrcode default UI & white viewfinder boxes */
+    /* Completely eliminate html5-qrcode's white viewfinder & shaded region on mobile */
     #qr-reader {
       border: none !important;
       position: relative !important;
       width: 100% !important;
       height: 100% !important;
+      background: #111827 !important;
     }
-    #qr-reader > div,
+    #qr-reader div,
     #qr-shaded-region,
-    #qr-reader__dashboard_section,
-    #qr-reader__dashboard_section_csr,
-    #qr-reader__dashboard_section_swaplink,
-    #qr-reader__status_span,
-    #qr-reader__header_message {
+    #qr-reader [style*="border"],
+    #qr-reader [style*="white"] {
       display: none !important;
       opacity: 0 !important;
       visibility: hidden !important;
+      border: none !important;
     }
     #qr-reader video {
       object-fit: cover !important;
@@ -77,7 +76,7 @@
 </head>
 <body class="bg-black text-slate-100 min-h-screen flex justify-center items-start sm:items-center selection:bg-emerald-500/30">
 
-  <!-- Mobile-First App Container (Centered phone shell on desktop, full screen on mobile) -->
+  <!-- Mobile-First App Container -->
   <div id="app-shell" class="w-full max-w-[430px] min-h-screen sm:min-h-[844px] sm:h-[844px] bg-obsidian sm:border sm:border-slate-800 sm:rounded-[2.5rem] sm:shadow-2xl sm:shadow-emerald-950/20 flex flex-col relative overflow-hidden">
 
     <!-- Top Header -->
@@ -116,7 +115,6 @@
 
           <!-- Single Clean Centered Viewfinder Overlay -->
           <div id="scanner-overlay" class="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <!-- Subtle dark vignette around scan box -->
             <div class="relative w-60 h-60 rounded-2xl shadow-[0_0_0_9999px_rgba(9,13,22,0.45)]">
               <!-- Corner Brackets -->
               <div class="absolute -top-0.5 -left-0.5 w-8 h-8 border-t-4 border-l-4 border-emerald-400 rounded-tl-xl"></div>
@@ -416,10 +414,16 @@
   <!-- APPLICATION LOGIC & VIRTUAL SANDBOX ENGINE                -->
   <!-- ========================================================= -->
   <script>
-    // Register PWA Service Worker
+    // Force-update Service Worker so mobile browsers load latest UI immediately
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      window.addEventListener('load', async () => {
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (const reg of regs) {
+            await reg.update();
+          }
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        } catch (e) {}
       });
     }
 
@@ -428,12 +432,12 @@
     let currentInspectionResult = null;
     const STORAGE_KEY = 'safescan_qr_history_v1';
 
-    // Remove any white shaded overlay divs that html5-qrcode injects into #qr-reader
+    // Immediately destroy any white shaded overlay divs html5-qrcode injects on mobile
     const qrReaderEl = document.getElementById('qr-reader');
     const cleanupObserver = new MutationObserver(() => {
       qrReaderEl.querySelectorAll('div').forEach(div => div.remove());
     });
-    cleanupObserver.observe(qrReaderEl, { childList: true });
+    cleanupObserver.observe(qrReaderEl, { childList: true, subtree: true });
 
     // ---------------------------------------------------------
     // 1. HIGH-ACCURACY CAMERA & IMAGE QR DECODING (UPI OPTIMIZED)
@@ -452,7 +456,6 @@
         }
         if (isScanning) return;
 
-        // Full-frame high-res scan without qrbox cropping (handles dense PhonePe/GPay QRs)
         await html5QrCode.start(
           { facingMode: "environment" },
           {
@@ -699,7 +702,6 @@
               text: `Verified Merchant QR confirmed${mc && mc !== '0000' ? ` (MCC: ${mc})` : ''}${sign ? ' with NPCI digital signature' : ''}.`
             });
           } else {
-            // Keep personal P2P handles cleanly in CAUTION (42-64), never HIGH RISK
             score = 42;
             findings.push({
               level: 'warn',
@@ -837,11 +839,9 @@
       const result = analyzePayload(rawPayload);
       currentInspectionResult = result;
 
-      // Switch to Pipeline Screen
       showOnlyScreen('screen-pipeline');
       document.getElementById('pipeline-raw-payload').textContent = result.raw;
 
-      // Reset Step Visuals
       [1, 2, 3].forEach(n => {
         const card = document.getElementById(`step-${n}-card`);
         const icon = document.getElementById(`step-${n}-icon`);
@@ -860,7 +860,6 @@
       document.getElementById('step-3-desc').textContent =
         `DOM sandboxed: "${result.pageTitle}"`;
 
-      // Animate Step 1 -> Step 2 -> Step 3 (~1.5s total)
       setTimeout(() => completeStep(1, result.isUpi && result.upiDetails.isPersonalHandle ? 'warn' : 'ok'), 420);
       setTimeout(() => {
         document.getElementById('step-2-card').classList.remove('opacity-50');
@@ -871,7 +870,6 @@
       }, 1020);
       setTimeout(() => completeStep(3, result.score >= 70 ? 'danger' : 'ok'), 1450);
 
-      // Show Verdict Screen
       setTimeout(() => {
         saveToHistory(result);
         renderVerdict(result);
@@ -938,7 +936,6 @@
         ring.className = 'text-emerald-400';
       }
 
-      // Render Findings
       const findingsEl = document.getElementById('verdict-findings');
       findingsEl.innerHTML = res.findings.map(f => {
         const dotColor = f.level === 'danger' ? 'bg-rose-400' : f.level === 'warn' ? 'bg-amber-400' : 'bg-emerald-400';
@@ -951,7 +948,6 @@
         `;
       }).join('');
 
-      // Render Sanitized Sandbox Preview
       const previewEl = document.getElementById('sandbox-preview-body');
       let upiBlock = '';
       if (res.isUpi && res.upiDetails) {
